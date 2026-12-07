@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스탑워치</title>
+<style>
+  :root {
+    --bg: #f4f2ee;
+    --surface: #ffffff;
+    --text: #1d1d1f;
+    --muted: #8a8780;
+    --line: #e6e2da;
+    --accent: #e4572e;
+    --accent-text: #ffffff;
+    --good: #2a9d6f;
+    --bad: #d1495b;
+    --ring-track: #ebe7df;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141414;
+      --surface: #1e1e1e;
+      --text: #f2f2f2;
+      --muted: #8d8d8d;
+      --line: #2c2c2c;
+      --accent: #ff6b3d;
+      --accent-text: #141414;
+      --good: #4cc38a;
+      --bad: #ff6b7a;
+      --ring-track: #262626;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+  .app { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 28px; }
+
+  .dial { position: relative; width: min(320px, 82vw); aspect-ratio: 1; }
+  .dial svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .dial .track { stroke: var(--ring-track); }
+  .dial .progress { stroke: var(--accent); stroke-linecap: round; transition: stroke .2s; }
+  .readout {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .time {
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(40px, 13vw, 58px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .time .cs { color: var(--muted); font-weight: 500; }
+  .lap-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 15px; margin-top: 4px; min-height: 1.2em; }
+
+  .controls { display: flex; gap: 16px; }
+  button {
+    font: inherit; font-size: 16px; font-weight: 600;
+    width: 92px; height: 92px; border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--surface); color: var(--text);
+    cursor: pointer;
+    transition: transform .08s, background .2s, opacity .2s;
+  }
+  button:active { transform: scale(.95); }
+  button:disabled { opacity: .35; cursor: default; transform: none; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #startBtn { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+  #startBtn.running { background: var(--surface); color: var(--accent); border-color: var(--accent); }
+
+  .laps { width: 100%; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  .laps li {
+    display: flex; justify-content: space-between;
+    padding: 12px 4px; border-bottom: 1px solid var(--line);
+    font-variant-numeric: tabular-nums; font-size: 15px;
+  }
+  .laps li span:first-child { color: var(--muted); }
+  .laps li.best span:last-child { color: var(--good); font-weight: 600; }
+  .laps li.worst span:last-child { color: var(--bad); font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; }
+  kbd { font-family: inherit; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; background: var(--surface); }
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="dial">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle class="track" cx="100" cy="100" r="92" fill="none" stroke-width="6"/>
+      <circle class="progress" id="ring" cx="100" cy="100" r="92" fill="none" stroke-width="6"/>
+    </svg>
+    <div class="readout">
+      <div class="time" id="time" aria-live="off">00:00<span class="cs">.00</span></div>
+      <div class="lap-time" id="lapTime"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="lapBtn" disabled>랩</button>
+    <button id="startBtn">시작</button>
+    <button id="resetBtn" disabled>초기화</button>
+  </div>
+
+  <ol class="laps" id="laps"></ol>
+
+  <p class="hint"><kbd>Space</kbd> 시작/정지 · <kbd>L</kbd> 랩 · <kbd>R</kbd> 초기화</p>
+</main>
+
+<script>
+  const timeEl = document.getElementById('time');
+  const lapTimeEl = document.getElementById('lapTime');
+  const ring = document.getElementById('ring');
+  const startBtn = document.getElementById('startBtn');
+  const lapBtn = document.getElementById('lapBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const lapsEl = document.getElementById('laps');
+
+  const CIRC = 2 * Math.PI * 92;
+  ring.style.strokeDasharray = CIRC;
+  ring.style.strokeDashoffset = CIRC;
+
+  let running = false;
+  let startAt = 0;     // performance.now() 기준 시작 시각
+  let elapsed = 0;     // 정지 상태에서 누적된 시간(ms)
+  let laps = [];       // 각 랩 구간 시간(ms)
+  let lastLapTotal = 0;
+  let rafId = null;
+
+  function now() { return running ? elapsed + (performance.now() - startAt) : elapsed; }
+
+  function format(ms) {
+    const cs = Math.floor(ms / 10) % 100;
+    const s = Math.floor(ms / 1000) % 60;
+    const m = Math.floor(ms / 60000) % 60;
+    const h = Math.floor(ms / 3600000);
+    const pad = n => String(n).padStart(2, '0');
+    return { main: (h ? h + ':' : '') + pad(m) + ':' + pad(s), cs: '.' + pad(cs) };
+  }
+
+  function render() {
+    const t = now();
+    const f = format(t);
+    timeEl.innerHTML = f.main + '<span class="cs">' + f.cs + '</span>';
+    ring.style.strokeDashoffset = CIRC * (1 - (t % 60000) / 60000);
+    if (laps.length) {
+      const lf = format(t - lastLapTotal);
+      lapTimeEl.textContent = '랩 ' + (laps.length + 1) + '  ' + lf.main + lf.cs;
+    } else {
+      lapTimeEl.textContent = '';
+    }
+  }
+
+  function tick() { render(); rafId = requestAnimationFrame(tick); }
+
+  function toggle() {
+    if (running) {
+      elapsed = now();
+      running = false;
+      cancelAnimationFrame(rafId);
+      render();
+    } else {
+      startAt = performance.now();
+      running = true;
+      tick();
+    }
+    updateButtons();
+  }
+
+  function lap() {
+    if (!running) return;
+    const t = now();
+    laps.push(t - lastLapTotal);
+    lastLapTotal = t;
+    renderLaps();
+  }
+
+  function reset() {
+    if (running) return;
+    elapsed = 0; laps = []; lastLapTotal = 0;
+    render(); renderLaps(); updateButtons();
+  }
+
+  function renderLaps() {
+    lapsEl.innerHTML = '';
+    let best = -1, worst = -1;
+    if (laps.length >= 2) {
+      best = laps.indexOf(Math.min(...laps));
+      worst = laps.indexOf(Math.max(...laps));
+    }
+    for (let i = laps.length - 1; i >= 0; i--) {
+      const li = document.createElement('li');
+      if (i === best) li.className = 'best';
+      if (i === worst) li.className = 'worst';
+      const f = format(laps[i]);
+      li.innerHTML = '<span>랩 ' + (i + 1) + '</span><span>' + f.main + f.cs + '</span>';
+      lapsEl.appendChild(li);
+    }
+  }
+
+  function updateButtons() {
+    startBtn.textContent = running ? '정지' : (elapsed > 0 ? '계속' : '시작');
+    startBtn.classList.toggle('running', running);
+    lapBtn.disabled = !running;
+    resetBtn.disabled = running || elapsed === 0;
+  }
+
+  startBtn.addEventListener('click', toggle);
+  lapBtn.addEventListener('click', lap);
+  resetBtn.addEventListener('click', reset);
+
+  document.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    else if (e.key === 'l' || e.key === 'L') lap();
+    else if (e.key === 'r' || e.key === 'R') reset();
+  });
+
+  render();
+</script>
+</body>
+</html>

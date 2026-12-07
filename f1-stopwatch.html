@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grand Prix Chronographe</title>
+<style>
+  :root {
+    --w: min(400px, 50vh, 84vw);
+    --swiss-red: #d52b1e;
+    --purple: #b14cff;
+    --green: #00d26a;
+    --yellow: #ffd400;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #05070f; color: #fff;
+    font-family: "Helvetica Neue", Helvetica, Arial, "Malgun Gothic", sans-serif;
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+
+  .stage {
+    position: relative; z-index: 1; height: 100%;
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: calc(var(--w) * 0.27);
+  }
+
+  /* ───────── 시계 케이스 (스위스 포켓 스톱워치) ───────── */
+  .watch { position: relative; width: var(--w); height: var(--w); filter: drop-shadow(0 28px 38px rgba(0,0,0,.7)); }
+  .watch > * { position: absolute; }
+  .bow {
+    left: 50%; top: -24%; width: 25%; height: 17%; transform: translateX(-50%);
+    border-radius: 50%;
+    border: calc(var(--w) * .03) solid;
+    border-color: #f1f3f5 #a3a9af #6c7278 #c9cdd1;
+    box-shadow: inset 0 2px 3px rgba(0,0,0,.45), 0 2px 3px rgba(0,0,0,.5);
+  }
+  .stem {
+    left: 50%; top: -4.5%; width: 7%; height: 6%; transform: translateX(-50%);
+    background: linear-gradient(90deg, #6f757b, #f2f3f4 45%, #9da3a9);
+  }
+  .crown, .pusher {
+    border: 0; padding: 0; cursor: pointer; transition: transform .08s ease-out;
+    background: repeating-linear-gradient(90deg, #7b8087 0 2px, #f4f5f6 2px 4px, #aeb3b8 4px 6px);
+    box-shadow: inset 0 3px 3px rgba(255,255,255,.7), inset 0 -4px 5px rgba(0,0,0,.5), 0 3px 5px rgba(0,0,0,.5);
+  }
+  .crown {
+    left: 50%; top: -10%; width: 15%; height: 7.5%; transform: translateX(-50%);
+    border-radius: calc(var(--w) * .014) calc(var(--w) * .014) calc(var(--w) * .006) calc(var(--w) * .006);
+  }
+  .crown.press { transform: translateX(-50%) translateY(20%); }
+  .arm { inset: 0; pointer-events: none; }
+  .arm.r { transform: rotate(42deg); }
+  .arm.l { transform: rotate(-42deg); }
+  .pusher {
+    pointer-events: auto; position: absolute;
+    left: 50%; top: -6%; width: 8.5%; height: 8%; transform: translateX(-50%);
+    border-radius: calc(var(--w) * .012) calc(var(--w) * .012) 2px 2px;
+    background: linear-gradient(90deg, #767c82, #f5f6f7 40%, #c0c4c8 62%, #6d7379);
+  }
+  .pusher.press { transform: translateX(-50%) translateY(26%); }
+  .crown:focus-visible, .pusher:focus-visible { outline: 2px solid var(--swiss-red); outline-offset: 3px; }
+
+  .case {
+    inset: 0; border-radius: 50%;
+    background: conic-gradient(from 200deg, #f7f7f7, #9a9a9a 12%, #ececec 22%, #6d6d6d 35%, #dedede 48%, #8b8b8b 60%, #f4f4f4 72%, #7a7a7a 85%, #f7f7f7);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.75),
+                inset 0 calc(var(--w) * -.02) calc(var(--w) * .03) rgba(0,0,0,.35),
+                inset 0 calc(var(--w) * .015) calc(var(--w) * .02) rgba(255,255,255,.6);
+  }
+  .case::after {
+    content: ""; position: absolute; inset: 2.4%; border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.65);
+  }
+  .bezel {
+    inset: 4%; border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, #2c2c2f, #0b0b0c 72%);
+    box-shadow: inset 0 2px 4px rgba(255,255,255,.18), inset 0 -3px 6px rgba(0,0,0,.85);
+  }
+  .dial {
+    inset: 13%; border-radius: 50%;
+    background:
+      radial-gradient(circle at 50% 38%, rgba(255,255,255,.55), rgba(255,255,255,0) 55%, rgba(0,0,0,.12) 100%),
+      repeating-conic-gradient(#f4f3ef 0deg .75deg, #e2e0da .75deg 1.5deg);
+    box-shadow: inset 0 calc(var(--w) * .012) calc(var(--w) * .03) rgba(0,0,0,.35);
+  }
+  svg.face { inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .glass {
+    inset: 13%; border-radius: 50%; pointer-events: none;
+    background:
+      linear-gradient(135deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.08) 28%, rgba(255,255,255,0) 46%),
+      radial-gradient(circle at 72% 86%, rgba(255,255,255,.14), transparent 38%);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.35);
+  }
+  .num { font: 700 15px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #141414; }
+  .num.red { fill: var(--swiss-red); }
+  .sub { font: 700 6.5px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #222; }
+  .cap { font: 700 4.6px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #777; letter-spacing: .6px; }
+  .brand { font: 800 12.5px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #111; letter-spacing: 2.4px; }
+  .brand-sub { font: 500 5.6px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #555; letter-spacing: 2.4px; }
+  .swiss { font: 700 5.6px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: var(--swiss-red); letter-spacing: 2px; }
+  .tachy { font: 700 9px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #ececec; }
+  .tachy-label { font: 600 7.5px "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #bdbdbd; letter-spacing: 2px; }
+
+  /* ───────── 조작 버튼 ───────── */
+  .controls { display: flex; gap: 12px; align-items: center; margin-top: calc(var(--w) * .07); }
+  .btn {
+    font: 700 13px/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: .18em;
+    padding: 14px 20px; min-width: 100px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.25); color: #fff; cursor: pointer;
+    background: rgba(10,12,20,.6); backdrop-filter: blur(6px);
+    transition: background .2s, opacity .2s, transform .08s;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn:disabled { opacity: .35; cursor: default; transform: none; }
+  .btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .btn.go { background: var(--swiss-red); border-color: transparent; }
+  .btn.go.running { background: rgba(10,12,20,.6); border-color: var(--swiss-red); color: #ff7a6e; }
+  .btn.icon { min-width: 0; width: 46px; height: 46px; padding: 0; letter-spacing: 0; font-size: 18px; }
+  .keys { margin-top: 10px; font-size: 11px; color: rgba(255,255,255,.6); letter-spacing: .04em; text-shadow: 0 1px 2px #000; }
+  .keys b { color: #fff; }
+
+  /* ───────── 라이브 타이밍 (F1 계측 보드) ───────── */
+  .timing {
+    position: fixed; right: 24px; top: 24px; width: 300px; z-index: 2;
+    background: linear-gradient(180deg, rgba(8,9,14,.94), rgba(8,9,14,.84));
+    border: 1px solid rgba(255,255,255,.08); border-radius: 6px; overflow: hidden;
+    box-shadow: 0 20px 40px rgba(0,0,0,.5);
+    font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+  }
+  .tt-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 14px; background: #e10600;
+    font: italic 800 12px "Helvetica Neue", Arial, sans-serif; letter-spacing: .14em;
+  }
+  .flag { font-style: normal; font-size: 10.5px; padding: 3px 8px; border-radius: 3px; background: rgba(0,0,0,.45); letter-spacing: .1em; }
+  .flag.green { background: var(--green); color: #002b14; }
+  .flag.red { background: #fff; color: #c00; }
+  .lights { display: flex; gap: 9px; justify-content: center; padding: 12px; background: #0b0c10; }
+  .lights span { width: 22px; height: 22px; border-radius: 50%; background: #2a0d0d; box-shadow: inset 0 2px 4px rgba(0,0,0,.85); transition: background .12s, box-shadow .12s; }
+  .lights span.on { background: radial-gradient(circle at 40% 35%, #ff9a90, #ff1a1a 45%, #a10000); box-shadow: 0 0 12px #ff2a2a, 0 0 24px rgba(255,0,0,.5); }
+  .big { font: 700 46px/1 "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; text-align: center; padding: 14px 0 6px; }
+  .big .cs { color: #9aa3ad; }
+  .cur { display: flex; justify-content: space-between; padding: 6px 14px 12px; color: #cfd3da; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .cur b { color: #fff; }
+  .rows-head, #laps li { display: grid; grid-template-columns: 52px 1fr 84px; padding: 7px 14px; }
+  .rows-head { font-size: 10px; letter-spacing: .14em; color: #8b919c; border-top: 1px solid rgba(255,255,255,.08); }
+  .rows-head span:last-child, #laps li span:last-child { text-align: right; }
+  #laps { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow: auto; }
+  #laps li { border-top: 1px solid rgba(255,255,255,.05); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #laps li span:first-child { color: #8b919c; font-weight: 400; }
+  #laps li span:last-child { font-weight: 400; color: #aab1bb; }
+  #laps .p { color: var(--purple); } #laps .g { color: var(--green); } #laps .y { color: var(--yellow); }
+  .empty { padding: 12px 14px 16px; color: #6b717c; font-size: 12px; }
+
+  @media (max-width: 900px) {
+    :root { --w: min(300px, 36vh, 78vw); }
+    html, body { overflow: auto; }
+    .stage { height: auto; min-height: 100%; padding-bottom: 32px; }
+    .timing { position: relative; right: auto; top: auto; width: min(420px, calc(100vw - 32px)); margin-top: 12px; background: rgba(8,9,14,.78); }
+    .lights { padding: 7px; gap: 7px; }
+    .lights span { width: 13px; height: 13px; }
+    .big { font-size: 32px; padding: 8px 0 2px; }
+    .cur { padding: 4px 14px 8px; }
+    #laps { max-height: 92px; }
+    .empty { padding: 8px 14px 10px; }
+    .btn { min-width: 84px; padding: 13px 14px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<main class="stage">
+  <div class="watch">
+    <div class="bow"></div>
+    <div class="stem"></div>
+    <button class="crown" id="crown" title="크라운: 시작 / 정지" aria-label="시작 또는 정지"></button>
+    <div class="arm l"><button class="pusher" id="lapPusher" title="10시 푸셔: 랩" aria-label="랩 기록"></button></div>
+    <div class="arm r"><button class="pusher" id="resetPusher" title="2시 푸셔: 리셋" aria-label="초기화"></button></div>
+    <div class="case"></div>
+    <div class="bezel"></div>
+    <div class="dial"></div>
+    <svg class="face" viewBox="-200 -200 400 400" aria-hidden="true">
+      <defs>
+        <radialGradient id="subGrad" cx="50%" cy="40%" r="60%">
+          <stop offset="0" stop-color="#f1f0ec"/><stop offset="1" stop-color="#d6d3cb"/>
+        </radialGradient>
+        <filter id="hs" x="-50%" y="-50%" width="200%" height="200%">
+          <feDropShadow dx="1.6" dy="2.6" stdDeviation="1.6" flood-color="#000" flood-opacity=".35"/>
+        </filter>
+      </defs>
+      <g id="bezelMarks"></g>
+      <g id="marks"></g>
+      <g filter="url(#hs)">
+        <g id="minHand"><path d="M-1.4 5 L-0.6 -24 L0 -26.5 L0.6 -24 L1.4 5 Z" fill="#111"/><circle r="2.6" fill="#111"/></g>
+        <g id="tenHand"><path d="M-1.2 5 L-0.5 -24 L0 -26.5 L0.5 -24 L1.2 5 Z" fill="#d52b1e"/><circle r="2.4" fill="#d52b1e"/></g>
+        <g id="mainHand">
+          <path d="M-1.1 36 L-0.45 -138 L0 -143 L0.45 -138 L1.1 36 Z" fill="#d52b1e"/>
+          <circle cy="-100" r="5.6" fill="#d52b1e"/>
+          <circle cy="25" r="5" fill="none" stroke="#d52b1e" stroke-width="2.2"/>
+          <circle r="6" fill="#d52b1e"/>
+          <circle r="2" fill="#e9e9e9"/>
+        </g>
+      </g>
+    </svg>
+    <div class="glass"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="lapBtn" disabled>LAP</button>
+    <button class="btn go" id="startBtn">START</button>
+    <button class="btn" id="resetBtn" disabled>RESET</button>
+    <button class="btn icon" id="soundBtn" aria-pressed="true" title="사운드 켜기/끄기">♪</button>
+  </div>
+  <div class="keys"><b>Space</b> 시작/정지 · <b>L</b> 랩 · <b>R</b> 리셋 · <b>M</b> 사운드 · 크라운·푸셔도 누를 수 있어요</div>
+
+  <aside class="timing" aria-label="라이브 타이밍">
+    <div class="tt-head"><span>LIVE TIMING</span><span class="flag" id="flag">READY</span></div>
+    <div class="lights" id="lights"><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="big" id="big">00:00<span class="cs">.00</span></div>
+    <div class="cur"><span>LAP <b id="lapNo">1</b></span><span id="lapCur">00:00.00</span></div>
+    <div class="rows-head"><span>LAP</span><span>TIME</span><span>GAP</span></div>
+    <ol id="laps"></ol>
+    <div class="empty" id="empty">랩을 기록하면 여기에 쌓입니다. 최단 랩은 보라색으로 표시돼요.</div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const pol = (r, deg) => { const a = (deg - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
+
+  /* ═════════ 다이얼 ═════════ */
+  const marks = $('marks');
+  for (let i = 0; i < 300; i++) {             // 1/5초 눈금
+    const deg = i * 1.2, five = i % 25 === 0, sec = i % 5 === 0;
+    const [x1, y1] = pol(five ? 127 : sec ? 135 : 140.5, deg), [x2, y2] = pol(146, deg);
+    el('line', { x1, y1, x2, y2, stroke: '#141414', 'stroke-width': five ? 2.6 : sec ? 1.1 : .45 }, marks);
+  }
+  for (let n = 5; n <= 60; n += 5) {
+    const [x, y] = pol(113, n * 6);
+    el('text', { x, y, class: 'num' + (n === 60 ? ' red' : ''), 'text-anchor': 'middle', 'dominant-baseline': 'central' }, marks).textContent = n;
+  }
+  function subdial(cx, count, every, labels, caption) {
+    const g = el('g', { transform: `translate(${cx} 0)` }, marks);
+    el('circle', { r: 31, fill: 'url(#subGrad)', stroke: '#b4b0a7', 'stroke-width': .8 }, g);
+    for (let r = 3; r < 29; r += 1.5) el('circle', { r, fill: 'none', stroke: 'rgba(0,0,0,.045)', 'stroke-width': .5 }, g);
+    for (let i = 0; i < count; i++) {
+      const deg = i * 360 / count, maj = i % every === 0;
+      const [x1, y1] = pol(maj ? 23 : 26, deg), [x2, y2] = pol(29.5, deg);
+      el('line', { x1, y1, x2, y2, stroke: '#1a1a1a', 'stroke-width': maj ? 1.1 : .5 }, g);
+    }
+    labels.forEach(([v, deg]) => {
+      const [x, y] = pol(16.5, deg);
+      el('text', { x, y, class: 'sub', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g).textContent = v;
+    });
+    el('text', { x: 0, y: 8, class: 'cap', 'text-anchor': 'middle' }, g).textContent = caption;
+  }
+  subdial(-62, 30, 5, [['30', 0], ['10', 120], ['20', 240]], 'MIN');
+  subdial(62, 50, 5, [['0', 0], ['2', 72], ['4', 144], ['6', 216], ['8', 288]], '1/10');
+  el('text', { x: 0, y: -64, class: 'brand', 'text-anchor': 'middle' }, marks).textContent = 'GRAND PRIX';
+  el('text', { x: 0, y: -53, class: 'brand-sub', 'text-anchor': 'middle' }, marks).textContent = 'CHRONOGRAPHE';
+  el('text', { x: 0, y: 60, class: 'brand-sub', 'text-anchor': 'middle' }, marks).textContent = '1/100 SECONDE';
+  el('text', { x: 0, y: 92, class: 'swiss', 'text-anchor': 'middle' }, marks).textContent = 'SWISS DESIGN';
+
+  const bz = $('bezelMarks');                  // 타키미터 베젤
+  for (let s = 0; s < 60; s++) {
+    const [x1, y1] = pol(150, s * 6), [x2, y2] = pol(153.5, s * 6);
+    el('line', { x1, y1, x2, y2, stroke: '#8d8d8d', 'stroke-width': .6 }, bz);
+  }
+  [500, 400, 300, 250, 200, 180, 160, 150, 140, 130, 120, 110, 100, 90, 80, 75, 70].forEach(v => {
+    const deg = 3600 / v * 6;
+    const [x1, y1] = pol(150, deg), [x2, y2] = pol(157.5, deg);
+    el('line', { x1, y1, x2, y2, stroke: '#eeeeee', 'stroke-width': 1.3 }, bz);
+    el('text', { x: 0, y: -167, class: 'tachy', 'text-anchor': 'middle', 'dominant-baseline': 'central', transform: `rotate(${deg})` }, bz).textContent = v;
+  });
+  el('text', { x: 0, y: -167, class: 'tachy-label', 'text-anchor': 'middle', 'dominant-baseline': 'central', transform: 'rotate(336)' }, bz).textContent = 'TACHYMETER';
+
+  const mainHand = $('mainHand'), minHand = $('minHand'), tenHand = $('tenHand');
+  function setHands(t) {
+    mainHand.setAttribute('transform', `rotate(${(t % 60000) / 60000 * 360})`);
+    minHand.setAttribute('transform', `translate(-62 0) rotate(${(t % 1800000) / 1800000 * 360})`);
+    tenHand.setAttribute('transform', `translate(62 0) rotate(${(t % 1000) / 1000 * 360})`);
+  }
+
+  /* ═════════ 사운드 (Web Audio로 직접 합성) ═════════ */
+  let ac = null, comp, master, musicBus, engBus, noiseBuf, eng = null, timer = null, nextT = 0, step = 0, muted = false;
+  const BPM = 128, S16 = 60 / BPM / 4;
+  const mf = m => 440 * Math.pow(2, (m - 69) / 12);
+
+  function ensureAudio() {
+    if (ac) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = 0; master.connect(comp);
+    musicBus = ac.createGain(); musicBus.gain.value = .5; musicBus.connect(master);
+    engBus = ac.createGain(); engBus.gain.value = 0; engBus.connect(master);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // V6 하이브리드 느낌의 엔진음
+    const o1 = ac.createOscillator(), o2 = ac.createOscillator(), lp = ac.createBiquadFilter(), g2 = ac.createGain(), g = ac.createGain();
+    o1.type = 'sawtooth'; o2.type = 'square'; o1.frequency.value = 90; o2.frequency.value = 181;
+    lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 4; g2.gain.value = .25; g.gain.value = .5;
+    o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(engBus);
+    o1.start(); o2.start();
+    eng = { o1, o2, lp };
+  }
+  function env(g, t, a, peak, dur) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  function tone(type, m, t, dur, peak, cut, a = .005, det = 0) {
+    const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = type; o.frequency.value = mf(m); o.detune.value = det;
+    f.type = 'lowpass'; f.frequency.value = cut;
+    o.connect(f); f.connect(g); g.connect(musicBus);
+    env(g, t, a, peak, dur); o.start(t); o.stop(t + dur + .05);
+    return o;
+  }
+  function noise(t, dur, peak, type, freq, q = 1, dest = musicBus) {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = q;
+    s.connect(f); f.connect(g); g.connect(dest);
+    env(g, t, .001, peak, dur); s.start(t); s.stop(t + dur + .05);
+  }
+  function kick(t) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + .13);
+    o.connect(g); g.connect(musicBus); env(g, t, .002, 1, .32); o.start(t); o.stop(t + .4);
+  }
+  // D단조 i–VI–III–VII 진행, 인트로 → 드럼/패드 → 리드 순으로 빌드업되는 레이싱 테마(자작곡)
+  const ROOTS = [38, 34, 41, 36];
+  const CHORDS = [[62, 65, 69], [58, 62, 65], [60, 65, 69], [60, 64, 67]];
+  const LEAD = [[0,74,6],[6,76,2],[8,77,4],[12,76,4],[16,74,6],[22,72,2],[24,70,8],[32,69,6],[38,70,2],[40,72,4],[44,77,4],[48,76,8],[56,74,4],[60,72,4]];
+  function schedule(st, t) {
+    const s = st % 64, bar = s >> 4, b = s % 16, loop = Math.floor(st / 64);
+    if (b % 4 === 0) kick(t);
+    if (loop >= 1 && (b === 4 || b === 12)) { noise(t, .18, .45, 'bandpass', 1900, .8); tone('triangle', 55, t, .08, .25, 2000); }
+    if (b % 4 === 2) noise(t, .045, .2, 'highpass', 8000);
+    if (loop >= 2 && b % 2 === 1) noise(t, .025, .07, 'highpass', 9500);
+    if (b % 2 === 0) tone('sawtooth', ROOTS[bar] + (b % 8 === 6 ? 12 : 0), t, S16 * 1.8, .32, loop >= 1 ? 720 : 420);
+    if (loop >= 1 && b === 0) CHORDS[bar].forEach(m => { tone('sawtooth', m, t, S16 * 16, .06, 1400, .3, -9); tone('sawtooth', m, t, S16 * 16, .06, 1400, .3, 9); });
+    if (loop >= 2) for (const [p, m, l] of LEAD) if (p === s) {
+      const o = tone('sawtooth', m, t, S16 * l * .95, .15, 2600, .01);
+      tone('square', m - 12, t, S16 * l * .95, .06, 1800, .01);
+      const lfo = ac.createOscillator(), lg = ac.createGain();
+      lfo.frequency.value = 5.5; lg.gain.value = 10; lfo.connect(lg); lg.connect(o.detune);
+      lfo.start(t + .08); lfo.stop(t + S16 * l + .05);
+    }
+    if (s === 0 && st > 0) noise(t, 1.2, .12, 'highpass', 5000);
+  }
+  function pump() { while (nextT < ac.currentTime + .12) { schedule(step, nextT); nextT += S16; step++; } }
+  function audioStart() {
+    ensureAudio(); if (!ac) return;
+    ac.resume();
+    nextT = ac.currentTime + .06;
+    clearInterval(timer); timer = setInterval(pump, 25);
+    master.gain.cancelScheduledValues(ac.currentTime);
+    master.gain.setTargetAtTime(muted ? 0 : .9, ac.currentTime, .08);
+    engBus.gain.setTargetAtTime(.1, ac.currentTime, .3);
+  }
+  function audioPause() {
+    if (!ac) return;
+    clearInterval(timer); timer = null;
+    master.gain.setTargetAtTime(0, ac.currentTime, .12);
+    engBus.gain.setTargetAtTime(0, ac.currentTime, .2);
+  }
+  function clickSnd() {
+    ensureAudio(); if (!ac || muted) return;
+    ac.resume();
+    noise(ac.currentTime, .035, .5, 'bandpass', 3400, 5, comp);
+  }
+
+  /* ═════════ 스톱워치 로직 ═════════ */
+  let running = false, startAt = 0, elapsed = 0, laps = [], lastLapTotal = 0;
+  const now = () => running ? elapsed + (performance.now() - startAt) : elapsed;
+  const pad = n => String(n).padStart(2, '0');
+  function fmt(ms) {
+    const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, cs = Math.floor(ms / 10) % 100;
+    return { main: (h ? h + ':' : '') + pad(m) + ':' + pad(s), cs: '.' + pad(cs) };
+  }
+  const fmtStr = ms => { const f = fmt(ms); return f.main + f.cs; };
+
+  const crown = $('crown'), lapPusher = $('lapPusher'), resetPusher = $('resetPusher');
+  const startBtn = $('startBtn'), lapBtn = $('lapBtn'), resetBtn = $('resetBtn'), soundBtn = $('soundBtn');
+  const big = $('big'), lapNo = $('lapNo'), lapCur = $('lapCur'), lapsEl = $('laps'), empty = $('empty'), flag = $('flag');
+  const lights = [...$('lights').children];
+
+  function press(node) { node.classList.add('press'); setTimeout(() => node.classList.remove('press'), 140); }
+
+  function toggle() {
+    press(crown); clickSnd();
+    if (running) { elapsed = now(); running = false; audioPause(); }
+    else { startAt = performance.now(); running = true; audioStart(); }
+    updateUI();
+  }
+  function lap() {
+    if (!running) return;
+    press(lapPusher); clickSnd();
+    const t = now(); laps.push(t - lastLapTotal); lastLapTotal = t;
+    renderLaps();
+  }
+  function reset() {
+    if (running || elapsed === 0) return;
+    press(resetPusher); clickSnd();
+    elapsed = 0; laps = []; lastLapTotal = 0; step = 0;
+    renderLaps(); updateUI();
+  }
+
+  function updateUI() {
+    startBtn.textContent = running ? 'STOP' : elapsed > 0 ? 'RESUME' : 'START';
+    startBtn.classList.toggle('running', running);
+    lapBtn.disabled = !running;
+    resetBtn.disabled = running || elapsed === 0;
+    lights.forEach(l => l.classList.toggle('on', !running));
+    flag.textContent = running ? 'GREEN FLAG' : elapsed > 0 ? 'RED FLAG' : 'READY';
+    flag.className = 'flag' + (running ? ' green' : elapsed > 0 ? ' red' : '');
+  }
+  function renderLaps() {
+    lapsEl.innerHTML = '';
+    empty.style.display = laps.length ? 'none' : '';
+    if (!laps.length) return;
+    const best = Math.min(...laps);
+    let runningBest = Infinity;
+    const cls = laps.map(v => { const c = v === best ? 'p' : v < runningBest ? 'g' : 'y'; runningBest = Math.min(runningBest, v); return c; });
+    for (let i = laps.length - 1; i >= 0; i--) {
+      const li = document.createElement('li');
+      const gap = laps[i] === best ? 'FASTEST' : '+' + ((laps[i] - best) / 1000).toFixed(3);
+      li.innerHTML = `<span>L${i + 1}</span><span class="${cls[i]}">${fmtStr(laps[i])}</span><span>${gap}</span>`;
+      lapsEl.appendChild(li);
+    }
+  }
+  function renderTime(t) {
+    setHands(t);
+    const f = fmt(t);
+    big.innerHTML = f.main + '<span class="cs">' + f.cs + '</span>';
+    lapNo.textContent = laps.length + 1;
+    lapCur.textContent = fmtStr(t - lastLapTotal);
+  }
+
+  crown.addEventListener('click', toggle);
+  startBtn.addEventListener('click', toggle);
+  lapPusher.addEventListener('click', lap);
+  lapBtn.addEventListener('click', lap);
+  resetPusher.addEventListener('click', reset);
+  resetBtn.addEventListener('click', reset);
+  function toggleSound() {
+    muted = !muted;
+    soundBtn.setAttribute('aria-pressed', String(!muted));
+    soundBtn.style.opacity = muted ? .45 : 1;
+    soundBtn.textContent = muted ? '✕' : '♪';
+    if (ac) master.gain.setTargetAtTime(muted || !running ? 0 : .9, ac.currentTime, .08);
+  }
+  soundBtn.addEventListener('click', toggleSound);
+  // 마우스로 누른 버튼은 포커스를 풀어, 이후 Space가 그 버튼을 다시 누르지 않게 함
+  document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && e.detail) b.blur(); });
+  document.addEventListener('keydown', e => {
+    if (e.repeat) return;
+    if (e.code === 'Space') { e.preventDefault(); if (e.target.tagName !== 'BUTTON') toggle(); }
+    else if (e.code === 'KeyL') lap();
+    else if (e.code === 'KeyR') reset();
+    else if (e.code === 'KeyM') toggleSound();
+  });
+
+  /* ═════════ 배경: 야간 그랑프리 서킷 (캔버스로 직접 그림) ═════════ */
+  const cv = $('scene'), c = cv.getContext('2d');
+  let W = 0, H = 0, DPR = 1, T = {}, dashes = [], stars = [], sparks = [];
+  let dist = 0, speed = 0, raceT = 0;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function mk(w, h) {
+    const o = document.createElement('canvas');
+    o.width = Math.ceil(w * DPR); o.height = Math.ceil(h * DPR);
+    const x = o.getContext('2d'); x.scale(DPR, DPR);
+    return [o, x];
+  }
+  function build() {
+    { // 도시 스카이라인
+      const tw = 1400, th = H * .16, [o, x] = mk(tw, th);
+      let px = 0;
+      while (px < tw) {
+        const bw = rnd(28, 90), bh = rnd(th * .25, th);
+        x.fillStyle = `rgb(${10 + rnd(0, 8) | 0},${14 + rnd(0, 8) | 0},${30 + rnd(0, 12) | 0})`;
+        x.fillRect(px, th - bh, bw, bh);
+        for (let wy = th - bh + 6; wy < th - 4; wy += 7)
+          for (let wx = px + 4; wx < px + bw - 4; wx += 6)
+            if (Math.random() < .22) { x.fillStyle = Math.random() < .8 ? 'rgba(255,210,140,.55)' : 'rgba(160,200,255,.5)'; x.fillRect(wx, wy, 2, 3); }
+        px += bw + rnd(0, 6);
+      }
+      T.sky = { o, w: tw, h: th };
+    }
+    { // 그랜드스탠드 + 관중
+      const tw = 1000, th = H * .1, [o, x] = mk(tw, th);
+      const g = x.createLinearGradient(0, 0, 0, th); g.addColorStop(0, '#1a1f33'); g.addColorStop(1, '#0c0f1c');
+      x.fillStyle = g; x.fillRect(0, th * .1, tw, th * .9);
+      x.fillStyle = '#2b3350'; x.fillRect(0, 0, tw, th * .1);
+      const hues = [0, 210, 45, 120, 300, 20];
+      for (let i = 0; i < 2800; i++) {
+        x.fillStyle = `hsla(${hues[i % 6]},${rnd(40, 90) | 0}%,${rnd(35, 70) | 0}%,.85)`;
+        x.fillRect(rnd(0, tw), th * .16 + rnd(0, th * .78), 1.8, 2.2);
+      }
+      x.fillStyle = '#0a0c16'; for (let i = 0; i < tw; i += 125) x.fillRect(i, th * .1, 4, th * .9);
+      x.fillStyle = 'rgba(255,255,240,.8)'; for (let i = 10; i < tw; i += 50) x.fillRect(i, th * .1, 16, 1.5);
+      T.stand = { o, w: tw, h: th };
+    }
+    { // 방호벽 광고판
+      const tw = 960, th = Math.max(18, H * .035), [o, x] = mk(tw, th);
+      [['GRAND PRIX', '#d52b1e', '#fff'], ['CHRONOGRAPHE', '#f2f2f2', '#111'], ['1/100 SEC', '#111827', '#ffd400'], ['PIT LANE', '#0f3fd1', '#fff']]
+        .forEach(([t, bg, fg], i) => {
+          x.fillStyle = bg; x.fillRect(i * 240 + 2, 0, 236, th);
+          x.fillStyle = fg; x.font = `italic 800 ${th * .55}px "Helvetica Neue", Arial, sans-serif`;
+          x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, i * 240 + 120, th * .55);
+        });
+      T.wall = { o, w: tw, h: th };
+    }
+    dashes = Array.from({ length: 70 }, () => ({ x: rnd(0, 2400), y: rnd(.12, 1), l: rnd(40, 160), a: rnd(.04, .12) }));
+    stars = Array.from({ length: 120 }, () => ({ x: Math.random(), y: Math.random(), r: rnd(.6, 1.6), a: rnd(.3, .9), p: rnd(0, 6) }));
+  }
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * DPR; cv.height = H * DPR; c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    build();
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const tile = (t, par, y) => { const off = ((dist * par) % t.w + t.w) % t.w; for (let x = -off; x < W; x += t.w) c.drawImage(t.o, x, y, t.w, t.h); };
+
+  function drawBackground(time) {
+    const hz = H * .6, wallY = hz + T.stand.h, trackY = wallY + T.wall.h;
+    const g = c.createLinearGradient(0, 0, 0, hz);
+    g.addColorStop(0, '#03050d'); g.addColorStop(.55, '#0d1733'); g.addColorStop(.85, '#2a2452'); g.addColorStop(1, '#6b3550');
+    c.fillStyle = g; c.fillRect(0, 0, W, hz + 2);
+    c.fillStyle = '#fff';
+    for (const s of stars) { c.globalAlpha = s.a * (.6 + .4 * Math.sin(time * .002 + s.p)); c.fillRect(s.x * W, s.y * hz * .75, s.r, s.r); }
+    c.globalAlpha = 1;
+    tile(T.sky, .05, hz - T.sky.h);
+    // 투광 조명탑
+    const sp = 460, off = ((dist * .25) % sp + sp) % sp, top = hz - H * .42;
+    for (let x = -off; x < W + sp; x += sp) {
+      c.fillStyle = '#0b0f1f'; c.fillRect(x - 2, top, 4, hz - top);
+      c.fillStyle = '#1c2235'; c.fillRect(x - 22, top - 6, 44, 10);
+      const rg = c.createRadialGradient(x, top, 2, x, top, 150);
+      rg.addColorStop(0, 'rgba(255,250,230,.55)'); rg.addColorStop(.25, 'rgba(255,240,200,.14)'); rg.addColorStop(1, 'rgba(255,240,200,0)');
+      c.fillStyle = rg; c.fillRect(x - 150, top - 150, 300, 300);
+      c.fillStyle = '#fffbe8'; for (let i = -18; i <= 14; i += 8) c.fillRect(x + i, top - 4, 5, 5);
+    }
+    tile(T.stand, .45, hz);
+    tile(T.wall, .95, wallY);
+    // 트랙
+    const tg = c.createLinearGradient(0, trackY, 0, H);
+    tg.addColorStop(0, '#3a3c42'); tg.addColorStop(.25, '#26282d'); tg.addColorStop(1, '#131417');
+    c.fillStyle = tg; c.fillRect(0, trackY, W, H - trackY);
+    const sw = 46, ko = (dist % (sw * 2) + sw * 2) % (sw * 2);
+    for (let x = -ko; x < W; x += sw * 2) { c.fillStyle = '#e10600'; c.fillRect(x, trackY, sw, 9); c.fillStyle = '#f4f4f4'; c.fillRect(x + sw, trackY, sw, 9); }
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(0, trackY + 13, W, 2.5);
+    const sr = speed / maxSpeed();
+    for (const d of dashes) {
+      const x0 = ((d.x - dist) % 2400 + 2400) % 2400;
+      c.fillStyle = `rgba(255,255,255,${d.a * sr})`;
+      for (let x = x0 - 2400; x < W; x += 2400) if (x + d.l > 0) c.fillRect(x, trackY + 16 + d.y * (H - trackY - 16), d.l * (.3 + sr), 1.2);
+    }
+    return trackY;
+  }
+
+  const CARS = [
+    { main: '#d52b1e', hi: '#ff6b5e', dark: '#6e0d07', acc: '#ffffff', helm: '#ffd400', num: '5',  tyre: '#e10600', p1: 0,   p2: 2.1 },
+    { main: '#aeb4bb', hi: '#f4f6f8', dark: '#40464e', acc: '#111111', helm: '#00c2b8', num: '12', tyre: '#ffd400', p1: 2.3, p2: 4.4 },
+    { main: '#1747e6', hi: '#5b84ff', dark: '#0a1f73', acc: '#ffd400', helm: '#ffffff', num: '23', tyre: '#ffffff', p1: 4.4, p2: 0.9 },
+  ];
+  function wheel(cx, cy, r, ang, tyre) {
+    c.fillStyle = '#0c0c0c'; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill();
+    c.strokeStyle = tyre; c.lineWidth = .7; c.beginPath(); c.arc(cx, cy, r * .78, 0, 7); c.stroke();
+    c.fillStyle = '#2a2d31'; c.beginPath(); c.arc(cx, cy, r * .6, 0, 7); c.fill();
+    c.strokeStyle = '#6b7178'; c.lineWidth = .8;
+    for (let i = 0; i < 5; i++) { const a = ang + i * 1.2566; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * r * .58, cy + Math.sin(a) * r * .58); c.stroke(); }
+    c.fillStyle = '#c9ced4'; c.beginPath(); c.arc(cx, cy, r * .14, 0, 7); c.fill();
+  }
+  function drawCar(car, x, gy, k, ang, sr, time) {
+    // 속도선
+    if (sr > .05) {
+      const lg = c.createLinearGradient(x - 260 * sr, 0, x, 0);
+      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(1, `rgba(255,255,255,${.22 * sr})`);
+      c.fillStyle = lg;
+      c.fillRect(x - 260 * sr, gy - 29 * k, 260 * sr, 1.4);
+      c.fillRect(x - 200 * sr, gy - 16 * k, 200 * sr, 1.2);
+      c.fillRect(x - 230 * sr, gy - 6 * k, 230 * sr, 1.2);
+    }
+    c.save(); c.translate(x, gy); c.scale(k, k);
+    c.fillStyle = 'rgba(0,0,0,.5)'; c.beginPath(); c.ellipse(52, .6, 54, 3.2, 0, 0, 7); c.fill();
+    c.fillStyle = '#101010'; c.fillRect(8, -4.6, 86, 2.6);                        // 플로어
+    // 리어 윙
+    c.fillStyle = '#151515'; c.beginPath(); c.moveTo(0, -30); c.lineTo(9, -30); c.lineTo(10, -17); c.lineTo(3, -8); c.lineTo(0, -8); c.closePath(); c.fill();
+    c.fillStyle = car.main; c.fillRect(-1, -31, 12, 3.4);
+    c.fillStyle = car.acc; c.fillRect(-1, -27, 11, 1.8);
+    // 레인 라이트 (점멸)
+    c.fillStyle = Math.sin(time * .012) > 0 ? '#ff2020' : '#4a0000'; c.fillRect(1, -12, 2, 2.4);
+    // 바디
+    const g = c.createLinearGradient(0, -27, 0, -3);
+    g.addColorStop(0, car.hi); g.addColorStop(.45, car.main); g.addColorStop(1, car.dark);
+    c.fillStyle = g; c.beginPath();
+    c.moveTo(8, -4); c.lineTo(8, -12); c.lineTo(18, -15); c.lineTo(26, -22); c.lineTo(33, -26.5); c.lineTo(40, -26.5);
+    c.lineTo(43, -23); c.lineTo(45, -19); c.lineTo(56, -17.5); c.lineTo(64, -15); c.lineTo(80, -11); c.lineTo(95, -7);
+    c.lineTo(99.5, -5.5); c.lineTo(98, -4); c.closePath(); c.fill();
+    // 사이드포드 그림자
+    c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.moveTo(24, -5); c.lineTo(27, -12.5); c.lineTo(47, -13); c.lineTo(55, -10); c.lineTo(56, -5); c.closePath(); c.fill();
+    // 리버리 라인 + 하이라이트
+    c.strokeStyle = car.acc; c.lineWidth = 1.1; c.beginPath(); c.moveTo(10, -9.5); c.lineTo(60, -10.5); c.lineTo(96, -6.2); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = .5; c.beginPath(); c.moveTo(27, -22); c.lineTo(33.5, -26); c.lineTo(40, -26); c.moveTo(64, -14.6); c.lineTo(94, -7.2); c.stroke();
+    // 드라이버 헬멧 + 헤일로
+    c.fillStyle = car.helm; c.beginPath(); c.arc(50, -19.6, 3.4, 0, 7); c.fill();
+    c.fillStyle = '#111'; c.fillRect(50.5, -21, 3, 1.6);
+    c.strokeStyle = '#1b1b1b'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(44, -21); c.quadraticCurveTo(52, -25.5, 60, -18.2); c.stroke();
+    // 프론트 윙
+    c.fillStyle = '#151515'; c.beginPath(); c.moveTo(88, -6.5); c.lineTo(101, -6.5); c.lineTo(102.5, -1); c.lineTo(87, -1); c.closePath(); c.fill();
+    c.fillStyle = car.main; c.fillRect(87, -3, 15.5, 1.3);
+    // 번호
+    c.fillStyle = car.acc === '#111111' ? '#111' : '#fff';
+    c.font = 'italic 800 6.5px "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(car.num, 32, -18);
+    // 휠
+    wheel(19, -7.6, 7.6, ang, car.tyre);
+    wheel(83, -6.9, 6.9, ang * 1.1, car.tyre);
+    c.restore();
+  }
+
+  const maxSpeed = () => Math.max(1400, W * 1.7);
+  let last = performance.now();
+  const lanes = [.36, .63, .9], laneScale = [.88, 1, 1.12];
+
+  function frame(ts) {
+    const dt = Math.min(.05, (ts - last) / 1000); last = ts;
+    const target = running ? maxSpeed() : 0;
+    speed += (target - speed) * Math.min(1, dt * (running ? 1.6 : 2.4));
+    if (speed < 1 && !running) speed = 0;
+    dist += speed * dt;
+    const sr = speed / maxSpeed();
+    raceT += dt * sr;
+
+    const trackY = drawBackground(ts);
+    const base = Math.min(1.6, Math.max(.75, W / 1000)) * 1.75;
+    const order = [0, 1, 2];
+    for (const i of order) {
+      const car = CARS[i], k = base * laneScale[i];
+      const cxp = W * .5 + W * .29 * (.62 * Math.sin(raceT * .62 + car.p1) + .38 * Math.sin(raceT * 1.54 + car.p2));
+      const x = cxp - 50 * k;
+      const gy = trackY + 16 + (H - trackY - 16) * lanes[i] + (running ? Math.sin(ts * .06 + i) * .6 : 0);
+      drawCar(car, x, gy, k, dist / (7.6 * k), sr, ts);
+      if (sr > .6 && Math.random() < .3 * sr) sparks.push({ x: x + 50 * k, y: gy - 1, vx: -rnd(300, 800), vy: -rnd(20, 140), life: rnd(.2, .45) });
+    }
+    // 바닥 스파크
+    c.lineWidth = 1.4;
+    sparks = sparks.filter(p => (p.life -= dt) > 0);
+    for (const p of sparks) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 700 * dt;
+      c.strokeStyle = `rgba(255,${150 + Math.random() * 80 | 0},60,${Math.min(1, p.life * 3)})`;
+      c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - p.vx * .02, p.y - p.vy * .02); c.stroke();
+    }
+
+    if (eng && ac) {
+      const ph = (raceT * .9) % 1, rpm = .45 + .55 * Math.pow(ph, .8), f = 70 + 120 * rpm;
+      eng.o1.frequency.setTargetAtTime(f, ac.currentTime, .03);
+      eng.o2.frequency.setTargetAtTime(f * 2.01, ac.currentTime, .03);
+      eng.lp.frequency.setTargetAtTime(600 + 1400 * rpm, ac.currentTime, .03);
+    }
+    renderTime(now());
+    requestAnimationFrame(frame);
+  }
+
+  // 처음 열면 스타트 라이트가 하나씩 켜짐
+  lights.forEach((l, i) => setTimeout(() => { if (!running) l.classList.add('on'); }, 300 + i * 260));
+  flag.textContent = 'READY';
+  lapBtn.disabled = true; resetBtn.disabled = true;
+  renderLaps();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
